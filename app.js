@@ -44,7 +44,7 @@ function details(item){const c=Array.isArray(item.confirmaciones)?item.confirmac
 function render(){
   const items=state.invitations.map(details),passes=items.reduce((s,i)=>s+Number(i.pases_asignados||0),0),confirmed=items.reduce((s,i)=>s+i.confirmed,0),pending=Math.max(passes-confirmed,0),percent=passes?Math.round(confirmed/passes*100):0;
   $('#eventName').textContent=state.event.nombre;$('#eventDate').textContent=formatDate(state.event.fecha);$('#metricInvites').textContent=items.length;$('#metricPasses').textContent=passes;$('#metricConfirmed').textContent=confirmed;$('#metricPending').textContent=pending;$('#progressValue').textContent=`${percent}%`;$('#progressConfirmed').textContent=confirmed;$('#progressTotal').textContent=passes;$('#progressRing').style.background=`conic-gradient(#f20adb ${percent}%,#44374f 0)`;
-  const term=state.search.toLowerCase(),filtered=items.filter(i=>(i.nombre_invitacion.toLowerCase().includes(term)||(i.integrantes||[]).some(g=>String(g.nombre).toLowerCase().includes(term)))&&(state.filter==='all'||state.filter==='confirmed'&&i.status==='confirmada'||state.filter==='pending'&&['pendiente','parcial'].includes(i.status)||state.filter==='declined'&&i.status==='declinada'));
+  const term=state.search.toLowerCase(),filtered=items.filter(i=>(i.nombre_invitacion.toLowerCase().includes(term)||(i.integrantes||[]).some(g=>String(g.nombre).toLowerCase().includes(term)))&&(state.filter==='all'||state.filter==='confirmed'&&['confirmada','parcial'].includes(i.status)||state.filter==='pending'&&i.status==='pendiente'||state.filter==='declined'&&i.status==='declinada'));
   $('#guestList').innerHTML=filtered.length?filtered.map(i=>{const label={confirmada:'Confirmada',parcial:'Parcial',pendiente:'Pendiente',declinada:'No asistirá'}[i.status];return `<div class="guest"><b>${escapeHTML(i.nombre_invitacion)}<small>${i.confirmed} de ${i.pases_asignados} confirmados</small>${i.integrantes?.length?`<span class="member-count">${i.integrantes.length} ${i.integrantes.length===1?'integrante':'integrantes'}</span>`:''}</b><span>${i.pases_asignados}</span><span>${i.confirmed}</span><i class="status ${i.status==='confirmada'?'confirmed':i.status}">${label}</i><div class="actions"><button class="icon" data-action="edit" data-id="${escapeHTML(i.id)}" title="Editar invitación" aria-label="Editar invitación">✎</button><button class="icon" data-action="copy" data-token="${escapeHTML(i.enlace_id)}" title="Copiar enlace" aria-label="Copiar enlace">⛓</button><button class="icon" data-action="open" data-token="${escapeHTML(i.enlace_id)}" title="Abrir invitación" aria-label="Abrir invitación">↗</button><button class="icon whatsapp" data-action="whatsapp" data-token="${escapeHTML(i.enlace_id)}" data-name="${escapeHTML(i.nombre_invitacion)}" data-phone="${escapeHTML(i.telefono||'')}" title="Enviar por WhatsApp" aria-label="Compartir por WhatsApp">◉</button></div></div>`}).join(''):'<div class="empty-state">Todavía no hay invitaciones en esta vista.</div>';
   const recent=items.filter(i=>i.confirmedAt).sort((a,b)=>new Date(b.confirmedAt)-new Date(a.confirmedAt)).slice(0,4);$('#recentList').innerHTML=recent.length?recent.map(i=>`<div><span>${escapeHTML(i.nombre_invitacion)}</span><small>${new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short'}).format(new Date(i.confirmedAt))}</small></div>`).join(''):'<span>Aún no hay confirmaciones</span>';
 }
@@ -82,9 +82,7 @@ function openEditor(item=null){
   state.editing=item?.id||null;
   $('#modalTitle').textContent=item?'Editar invitación':'Nueva invitación';
   $('#inviteName').value=item?.nombre_invitacion||'';
-  $('#invitePhone').value=item?.telefono||'';
-  $('#phoneField').classList.toggle('hidden',!item);
-  $('#invitePhone').disabled=!item;
+  $('#deleteArea').classList.toggle('hidden',!item);
   $('#invitePasses').value=item?.pases_asignados||1;
   state.memberDraft=Array.isArray(item?.integrantes)?item.integrantes.map(g=>({id:g.id,nombre:g.nombre})):[];
   $('#membersSection').open=state.memberDraft.length>0;
@@ -97,11 +95,11 @@ $('#newInvite').onclick=()=>openEditor();$('#cancel').onclick=()=>{modal.classLi
 $('#inviteForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const button=$('#createButton'),editing=state.editing;
-  const name=$('#inviteName').value.trim(),phone=editing?($('#invitePhone').value.trim()||null):null,passes=Number($('#invitePasses').value);
+  const name=$('#inviteName').value.trim(),phone=editing?(state.invitations.find(i=>i.id===editing)?.telefono||null):null,passes=Number($('#invitePasses').value);
   if(!name||!Number.isInteger(passes)||passes<1||passes>20){alert('Revisa el nombre y los pases.');return}
   const integrantes=selectedMembers();
   if(integrantes.length>passes){alert('No puedes agregar más nombres que pases asignados.');return}
-  button.disabled=true;$('#cancel').disabled=true;button.textContent='Guardando…';
+  button.disabled=true;$('#cancel').disabled=true;$('#deleteInvite').disabled=true;button.textContent='Guardando…';
   try{
     if(editing){
       const result=await rest('rpc/edmx_editar_con_integrantes',{method:'POST',body:JSON.stringify({p_id:editing,p_nombre:name,p_telefono:phone,p_pases:passes,p_integrantes:integrantes})});
@@ -111,8 +109,25 @@ $('#inviteForm').addEventListener('submit',async e=>{
       if(result?.ok!==true)throw new Error('No fue posible crear la invitación.');
     }
     modal.classList.add('hidden');state.editing=null;await loadData();alert(editing?'Invitación actualizada. El enlace se conserva.':'Invitación creada correctamente.');
-  }catch(err){alert(err.message)}finally{button.disabled=false;$('#cancel').disabled=false;button.textContent=editing?'Guardar cambios':'Crear invitación'}
+  }catch(err){alert(err.message)}finally{button.disabled=false;$('#cancel').disabled=false;$('#deleteInvite').disabled=false;button.textContent=editing?'Guardar cambios':'Crear invitación'}
 });
+$('#deleteInvite').onclick=async()=>{
+  const id=state.editing, item=state.invitations.find(i=>i.id===id);
+  if(!item||$('#createButton').disabled||$('#deleteInvite').disabled)return;
+  if(!confirm('¿Eliminar definitivamente la invitación de '+item.nombre_invitacion+'?\n\nSe quitarán sus '+item.pases_asignados+' pases asignados, integrantes y confirmaciones. Su enlace dejará de funcionar. No podrás deshacer esta acción.'))return;
+  const button=$('#deleteInvite');
+  button.disabled=true;$('#createButton').disabled=true;$('#cancel').disabled=true;
+  button.textContent='Eliminando…';
+  try{
+    const result=await rest('rpc/edmx_eliminar_invitacion',{method:'POST',body:JSON.stringify({p_evento_id:state.event.id,p_id:id,p_confirmar:'ELIMINAR'})});
+    if(result?.ok!==true)throw new Error('No se pudo confirmar la eliminación.');
+    state.invitations=state.invitations.filter(i=>i.id!==id);
+    state.editing=null;modal.classList.add('hidden');render();
+    alert('Invitación eliminada correctamente.');
+    try{await loadData()}catch(_){}
+  }catch(err){alert(err.message+' Actualiza la lista antes de intentarlo de nuevo.')}
+  finally{button.disabled=false;$('#createButton').disabled=false;$('#cancel').disabled=false;button.textContent='Eliminar invitación'}
+};
 $('#search').addEventListener('input',e=>{state.search=e.target.value;render()});document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{document.querySelectorAll('.filter').forEach(x=>x.classList.remove('active'));b.classList.add('active');state.filter=b.dataset.filter;render()});
 $('#guestList').addEventListener('click',async e=>{
   const b=e.target.closest('[data-action]');if(!b)return;
