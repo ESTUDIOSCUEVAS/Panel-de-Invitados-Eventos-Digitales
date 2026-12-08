@@ -1,28 +1,20 @@
 # Panel de invitados · Eventos Digitales MX
 
-Panel web conectado a Supabase para administrar invitaciones personalizadas, pases y confirmaciones.
+Versión 2 basada en el panel existente. Un panel para los eventos; consulta la URL asignada en el evento y conserva los enlaces al editar nombres, pases o teléfonos.
 
-## Publicar con GitHub Pages
+## Instalación
+1. Ejecuta primero el archivo privado Janely-Conexion-Supabase.sql, entregado por separado, en el proyecto existente de Supabase.
+2. Actualiza el repositorio del panel con los archivos de este ZIP, en su raíz. No subir el SQL ni archivos privados de invitados.
+3. Ingresa con código XV-JANELY y la contraseña del usuario xv-janely@eventosdigitales.mx creado en Authentication.
+4. El panel usa el mismo Supabase. NADIA-JOHAN conserva su URL anterior.
+5. Para eventos nuevos, registra su URL HTTPS en la columna public.eventos.url_invitacion. El panel no contiene direcciones de eventos fijas; lee la URL de cada evento.
+6. Para crear una invitación solo se requiere nombre y cantidad de pases; el teléfono no se solicita. Los teléfonos existentes se conservan y pueden editarse. Opcionalmente, abre el apartado de integrantes y completa los nombres correspondientes a los pases; se guardan junto con la invitación.
 
-1. Crea un repositorio público vacío en GitHub.
-2. Sube **todo el contenido de esta carpeta a la raíz** del repositorio. `index.html` debe quedar directamente en la raíz, no dentro de otra carpeta.
-3. En GitHub abre **Settings → Pages**.
-4. En **Build and deployment**, selecciona **Deploy from a branch**.
-5. Elige la rama **main**, carpeta **/(root)** y presiona **Save**.
-6. Espera uno o dos minutos. GitHub mostrará el enlace público del panel.
+## Funcionalidad
+- Consulta y creación por propietario autenticado, mediante funciones SQL con validación de permisos.
+- Editar nombre, teléfono y pases; el enlace único no cambia. No permite reducir pases por debajo de los confirmados.
+- Copiar, abrir y compartir enlace de WhatsApp correspondiente al evento.
+- Actualización manual y automática cada 20 segundos en pantalla activa.
+- El botón de salir funciona también desde móvil.
 
-## Acceso de prueba
-
-- Código del evento: `NADIA-JOHAN`
-- Contraseña: la configurada para `nadia-johan@eventosdigitales.mx` en Supabase Authentication.
-
-## Estructura
-
-- `index.html`: interfaz completa y diseño responsivo.
-- `app.js`: conexión con Supabase y lógica del panel.
-- `logo-eventos-digitales.jpg`: identidad visual.
-- `.nojekyll`: evita que GitHub Pages procese los archivos con Jekyll.
-
-## Importante
-
-La clave incluida en `app.js` es la clave **publishable** de Supabase, diseñada para usarse en el navegador. No agregues una `secret key` al repositorio. La seguridad de los datos depende de que las políticas RLS permanezcan activas en Supabase.
+La clave de navegador es publishable, no una llave service_role. Mantén RLS y las políticas de acceso del proyecto activas.
